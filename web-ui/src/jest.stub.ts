@@ -19,7 +19,11 @@
  * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+import { TextDecoder, TextEncoder } from 'node:util';
+
 // required for Plotly
+global.TextDecoder = TextDecoder;
+global.TextEncoder = TextEncoder;
 global.URL.createObjectURL = jest.fn();
 // for Plotly, not strictly required, but avoids inconsequential error message
 global.HTMLCanvasElement.prototype.getContext = jest.fn();

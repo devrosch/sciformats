@@ -53,8 +53,7 @@ class StubParser implements Parser {
       value: string | boolean | number | bigint;
     }[] = [{ key: 'key 1', value: 'value 1' }];
 
-    let data: { x: number; y: number }[] = [];
-    data = [{ x: 1, y: 2 }];
+    let data: { x: number; y: number }[] = [{ x: 1, y: 2 }];
     if (hash.endsWith('/child 2')) {
       data = [
         { x: 1, y: 2 },

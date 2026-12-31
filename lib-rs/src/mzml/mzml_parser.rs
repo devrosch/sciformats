@@ -313,11 +313,11 @@ pub struct InstrumentConfiguration {
 pub struct ComponentList {
     #[serde(rename = "@count")]
     pub count: u64,
-    // SourceComponentType is extends ComponentType without additions, hence use Component directly
+    // SourceComponentType extends ComponentType without additions, hence use Component directly
     pub source: Vec<Component>,
-    // AnalyzerComponentType is extends ComponentType without additions, hence use Component directly
+    // AnalyzerComponentType extends ComponentType without additions, hence use Component directly
     pub analyzer: Vec<Component>,
-    // DetectorComponentType is extends ComponentType without additions, hence use Component directly
+    // DetectorComponentType extends ComponentType without additions, hence use Component directly
     pub detector: Vec<Component>,
 }
 

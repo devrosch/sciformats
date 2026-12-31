@@ -16,10 +16,10 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 netcdf3 = "0.6"
-strum = { version = "0.27", features = ["derive"] }
+strum = { version = "0.28", features = ["derive"] }
 chrono = "0.4"
 quick-xml = { version = "0.38", features = ['encoding'] }
-base64 = "0.22"
+base64 = "0.23"
 regex = "1.11"
 serde = { version = "1.0", features = ["derive"] }
 # Use custom serde_json fork that allows lazy loading of elements and supports file sizes beyond 4 GiB on 32 bit platforms.

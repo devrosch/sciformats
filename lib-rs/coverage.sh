@@ -51,4 +51,4 @@ cargo test
 # Uncommenting the following line and commenting out the ones below will generate an HTML report with grcov
 # grcov . -s . --binary-path ./target/debug/ -t html --branch --ignore-not-existing --keep-only 'src/*' -o ./target/debug/coverage/
 grcov . -s . --binary-path ./target/debug/ -t lcov --branch --ignore-not-existing --keep-only 'src/*' -o ./target/debug/coverage/lcov.info
-genhtml -o ./target/debug/coverage/ --show-details --highlight --ignore-errors source --legend ./target/debug/coverage/lcov.info
+genhtml -o ./target/debug/coverage/ --show-details --ignore-errors source --legend ./target/debug/coverage/lcov.info

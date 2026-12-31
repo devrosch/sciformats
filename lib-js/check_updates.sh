@@ -24,12 +24,22 @@
 # Prerequisites required:
 # - Rust Toolchain (https://www.rust-lang.org/tools/install) including cargo.
 
-set -eu pipefail
+set -eu
 
-num_outdated_packages="$(cargo update --dry-run 2>&1 >/dev/null | { grep -Po '(?<=Locking ).*(?= packages to latest.*compatible versions)' || echo 0; } )"
+if update_output="$(CARGO_TERM_COLOR=never cargo update --dry-run 2>&1)"; then
+  :
+else
+  printf '%s\n' "$update_output" >&2
+  exit 1
+fi
+
+num_outdated_packages="$(printf '%s\n' "$update_output" |
+  awk '/^[[:space:]]+(Updating|Adding|Removing) [[:alnum:]_-]+ v[0-9]/ { count++ } END { print count+0 }')"
 
 if [ "$num_outdated_packages" -gt 0 ]; then
-  echo "Number of outdated packages: $num_outdated_packages"
+  echo "Number of dependency changes detected: $num_outdated_packages"
+  printf '%s\n' "$update_output" |
+    grep -E '^[[:space:]]+(Updating|Adding|Removing) [[:alnum:]_-]+ v[0-9]'
   echo "Run \"cargo update --dry-run\" to list and \"cargo update\" to update them."
-  return 1
+  exit 1
 fi

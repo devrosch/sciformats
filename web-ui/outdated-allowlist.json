@@ -7,7 +7,7 @@
   },
   "ts-loader": {
     "current": "9.6.2",
-    "latest": "10.0.1",
+    "latest": "10.0.2",
     "reason": "ts-loader 10 requires TypeScript 7.1.2 or later, which conflicts with the typescript-eslint peer range.",
     "reviewWhen": "Revisit when the TypeScript 7 peer requirements of typescript-eslint and ts-loader are compatible."
   }

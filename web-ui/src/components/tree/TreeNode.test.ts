@@ -39,7 +39,7 @@ class StubParser implements Parser {
     return this.#url;
   }
 
-  // eslint-disable-next-line class-methods-use-this
+  /* eslint-disable-next-line class-methods-use-this */
   async open() {
     // noop
   }

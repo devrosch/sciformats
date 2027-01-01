@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Robert Schiwon
+// Copyright (c) 2025, 2026 Robert Schiwon
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy of
 // this software and associated documentation files (the "Software"), to deal in
@@ -24,5 +24,6 @@ pub mod gaml;
 pub mod jdx;
 pub mod json;
 pub(crate) mod json_exporter;
+pub mod mzml;
 pub(crate) mod utils;
 pub(crate) mod xml_utils;

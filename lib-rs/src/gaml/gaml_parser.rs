@@ -767,7 +767,7 @@ impl Values {
     pub(super) fn create_values_with(bytes: &[u8], format: Format, byteorder: Byteorder) -> Values {
         let base64 = BASE64_STANDARD.encode(bytes);
         let base64_len = base64.len();
-        let input = std::io::Cursor::new(base64);
+        let input = Cursor::new(base64);
         let buf_reader: Box<dyn SeekBufRead> = Box::new(BufReader::new(input));
         let reader = create_reader(buf_reader, &["values"]).unwrap();
         let reader_ref = Rc::new(RefCell::new(reader));

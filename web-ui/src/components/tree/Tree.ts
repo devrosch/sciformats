@@ -185,7 +185,7 @@ export default class Tree extends HTMLElement {
   }
 
   static #findNextTreeNode(element: Element): TreeNode | null {
-    let next = null;
+    let next: Node | null;
     if (
       element.hasAttribute('expand') &&
       element.getAttribute('expand') === 'true'

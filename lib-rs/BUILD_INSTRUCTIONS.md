@@ -52,7 +52,7 @@ Alternatively, to generate a report with `genhtml`, run:
 rm -rf ./target/debug/coverage
 mkdir ./target/debug/coverage
 grcov . -s . --binary-path ./target/debug/ -t lcov --branch --ignore-not-existing --keep-only 'src/*' -o ./target/debug/coverage/lcov.info
-genhtml -o ./target/debug/coverage/ --show-details --highlight --ignore-errors source --legend ./target/debug/coverage/lcov.info
+genhtml -o ./target/debug/coverage/ --show-details --ignore-errors source --legend ./target/debug/coverage/lcov.info
 ```
 
 More information on capturing code coverage can be found at [doc.rust-lang.org](https://doc.rust-lang.org/rustc/instrument-coverage.html) and [grcov](https://github.com/mozilla/grcov).

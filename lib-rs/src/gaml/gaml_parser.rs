@@ -20,17 +20,17 @@
 use crate::api::{Parser, SeekBufRead};
 use crate::common::SfError;
 use crate::xml_utils::{
-    BufEvent, XmlTagStart, consume_end, consume_end_rc, next_non_whitespace, read_empty,
-    read_next_event, read_opt_elem, read_opt_elem_rc, read_req_elem_rc, read_req_elem_value_f64,
-    read_sequence, read_sequence_rc, read_start, read_start_or_empty, read_value, read_value_pos,
-    skip_whitespace, skip_xml_decl,
+    BufEvent, XmlReader, XmlTagStart, consume_end, consume_end_rc, create_reader,
+    next_non_whitespace, read_empty, read_lazy_range, read_next_event, read_opt_elem,
+    read_opt_elem_rc, read_req_elem_rc, read_req_elem_value_f64, read_sequence, read_sequence_rc,
+    read_start, read_start_or_empty, read_value, read_value_pos, skip_whitespace, skip_xml_decl,
 };
 use base64::prelude::*;
 use chrono::{DateTime, SecondsFormat};
-use quick_xml::reader::Reader;
+use quick_xml::Reader;
 use std::cell::RefCell;
 use std::fmt::Debug;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Cursor, Read, Seek};
 use std::rc::Rc;
 use std::str::{self, FromStr};
 use strum::{Display, EnumString};
@@ -43,7 +43,7 @@ impl<T: Seek + Read + 'static> Parser<T> for GamlParser {
 
     fn parse(name: &str, input: T) -> Result<Self::R, Self::E> {
         let buf_reader: Box<dyn SeekBufRead> = Box::new(BufReader::new(input));
-        let reader = Reader::from_reader(buf_reader);
+        let reader = create_reader(buf_reader, &["values"])?;
         let reader_ref = Rc::new(RefCell::new(reader));
         Self::R::new(name, reader_ref)
     }
@@ -63,10 +63,7 @@ pub struct Gaml {
 impl Gaml {
     const TAG: &'static [u8] = b"GAML";
 
-    fn new(
-        _name: &str,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
-    ) -> Result<Self, SfError> {
+    fn new(_name: &str, reader_ref: Rc<RefCell<XmlReader>>) -> Result<Self, SfError> {
         let mut reader = reader_ref.borrow_mut();
         let mut buf = Vec::new();
 
@@ -216,7 +213,7 @@ impl Experiment {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -331,7 +328,7 @@ impl Trace {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -542,7 +539,7 @@ impl Coordinates {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         // attributes
         let (
@@ -632,7 +629,7 @@ pub struct Values {
     // Value is lazily read
     value_start_pos: u64,
     value_end_pos: u64,
-    reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+    reader_ref: Rc<RefCell<XmlReader>>,
 }
 
 impl std::fmt::Debug for Values {
@@ -665,7 +662,7 @@ impl Values {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -688,7 +685,8 @@ impl Values {
         )?;
 
         // skip content
-        let (value_start_pos, value_end_pos, next) = read_value_pos(&mut reader, next.buf)?;
+        let (value_start_pos, value_end_pos, next) =
+            read_value_pos("values", &mut reader, next.buf)?;
 
         let next = consume_end(Self::TAG, &mut reader, next)?;
         drop(reader);
@@ -712,10 +710,8 @@ impl Values {
 
         let start = self.value_start_pos;
         let end = self.value_end_pos;
-        let input = reader.get_mut();
-        input.seek(SeekFrom::Start(start))?;
-        let limit_input = input.take(end - start);
-        let mut reader = Reader::from_reader(limit_input);
+        let input_buffer = read_lazy_range(&mut reader, start, end)?;
+        let mut reader = quick_xml::Reader::from_reader(Cursor::new(input_buffer));
         let mut buf = Vec::<u8>::new();
         let (mut value, _next) = read_value(&mut reader, &mut buf)?;
         value.retain(|c| !c.is_whitespace());
@@ -728,7 +724,7 @@ impl Values {
             Format::Float32 => 4u64,
             Format::Float64 => 8u64,
         };
-        if !(raw_data.len() as u64).is_multiple_of(multiple) {
+        if (raw_data.len() as u64) % multiple != 0 {
             return Err(SfError::new(&format!(
                 "Illegal number of data bytes: {}",
                 raw_data.len()
@@ -773,7 +769,7 @@ impl Values {
         let base64_len = base64.len();
         let input = std::io::Cursor::new(base64);
         let buf_reader: Box<dyn SeekBufRead> = Box::new(BufReader::new(input));
-        let reader = quick_xml::Reader::from_reader(buf_reader);
+        let reader = create_reader(buf_reader, &["values"]).unwrap();
         let reader_ref = Rc::new(RefCell::new(reader));
 
         let numvalues = match &format {
@@ -812,7 +808,7 @@ impl Xdata {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         // attributes
         let (
@@ -883,7 +879,7 @@ impl AltXdata {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         // attributes
         let (
@@ -944,7 +940,7 @@ impl Ydata {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         // attributes
         let (DataAttributes { units, label, .. }, next) = read_data_attributes(
@@ -995,7 +991,7 @@ impl Peaktable {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -1041,7 +1037,7 @@ impl Peak {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -1101,7 +1097,7 @@ impl Baseline {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -1147,7 +1143,7 @@ impl Basecurve {
 
     fn new(
         next: BufEvent<'_>,
-        reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+        reader_ref: Rc<RefCell<XmlReader>>,
     ) -> Result<(Self, BufEvent<'_>), SfError> {
         let mut reader = reader_ref.borrow_mut();
 
@@ -1197,7 +1193,7 @@ impl Basecurve {
 fn read_base_values<'buf>(
     tag_name: &[u8],
     next: BufEvent<'buf>,
-    reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+    reader_ref: Rc<RefCell<XmlReader>>,
 ) -> Result<(Vec<Values>, BufEvent<'buf>), SfError> {
     let mut reader = reader_ref.borrow_mut();
     let next = next_non_whitespace(next, &mut reader)?;
@@ -1223,7 +1219,7 @@ struct DataAttributes {
 fn read_data_attributes<'buf>(
     tag_name: &[u8],
     display_name: &str,
-    reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+    reader_ref: Rc<RefCell<XmlReader>>,
     next: BufEvent<'buf>,
 ) -> Result<(DataAttributes, BufEvent<'buf>), SfError> {
     let mut reader = reader_ref.borrow_mut();
@@ -1255,7 +1251,7 @@ struct DataElements {
 }
 
 fn read_data_elements(
-    reader_ref: Rc<RefCell<Reader<Box<dyn SeekBufRead>>>>,
+    reader_ref: Rc<RefCell<XmlReader>>,
     next: BufEvent<'_>,
 ) -> Result<(DataElements, BufEvent<'_>), SfError> {
     let mut reader = reader_ref.borrow_mut();
@@ -1278,8 +1274,27 @@ fn read_data_elements(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{cell::Cell, error::Error, io::Cursor, rc::Rc};
+
+    struct CountingReader {
+        input: Cursor<Vec<u8>>,
+        bytes_read: Rc<Cell<usize>>,
+    }
+
+    impl Read for CountingReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let bytes_read = self.input.read(buf)?;
+            self.bytes_read.set(self.bytes_read.get() + bytes_read);
+            Ok(bytes_read)
+        }
+    }
+
+    impl Seek for CountingReader {
+        fn seek(&mut self, position: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.input.seek(position)
+        }
+    }
     use chrono::{FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
-    use std::{error::Error, io::Cursor};
 
     #[test]
     fn parses_utf8_gaml_xml_1_0() {
@@ -1674,6 +1689,136 @@ mod tests {
         let gaml = GamlParser::parse("iso_8859_1.gaml", cursor).unwrap();
         assert_eq!(Version::Version1_20, gaml.version);
         assert_eq!(Some("Gaml umlaut ÄÖÜäöü test file".into()), gaml.name);
+    }
+
+    #[test]
+    fn lazily_reads_values_from_transcoded_xml() {
+        let padding = "x".repeat(40_000);
+        let xml = format!(
+            "<?xml version=\"1.0\" encoding=\"windows-1252\"?>\
+                <GAML version=\"1.20\" name=\"café\"><!--{padding}-->\
+                    <experiment><trace technique=\"UNKNOWN\">\
+                        <Xdata units=\"MICRONS\">\
+                            <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">&#65;AC<!--ignored--><![CDATA[APw==]]></values>\
+                            <Ydata units=\"MICRONS\">\
+                                <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                            </Ydata>\
+                        </Xdata>\
+                    </trace></experiment>\
+                </GAML>"
+        );
+        let (xml, _, _) = encoding_rs::WINDOWS_1252.encode(&xml);
+        let gaml = GamlParser::parse("windows_1252.gaml", Cursor::new(xml.into_owned())).unwrap();
+
+        assert_eq!(Some("café".into()), gaml.name);
+        let trace = &gaml.experiments[0].traces[0];
+        assert_eq!(
+            vec![1.0],
+            trace.x_data[0].y_data[0].values.get_data().unwrap()
+        );
+        assert_eq!(vec![1.0], trace.x_data[0].values.get_data().unwrap());
+    }
+
+    #[test]
+    fn lazily_reads_values_from_utf16_xml() {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\
+            <GAML version=\"1.20\" name=\"café\">\
+                <experiment><trace technique=\"UNKNOWN\">\
+                    <Xdata units=\"MICRONS\">\
+                        <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                        <Ydata units=\"MICRONS\">\
+                            <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                        </Ydata>\
+                    </Xdata>\
+                </trace></experiment>\
+            </GAML>";
+        for (bom, little_endian) in [(&[0xFF, 0xFE][..], true), (&[0xFE, 0xFF][..], false)] {
+            let mut raw = bom.to_vec();
+            for unit in xml.encode_utf16() {
+                let encoded = if little_endian {
+                    unit.to_le_bytes()
+                } else {
+                    unit.to_be_bytes()
+                };
+                raw.extend_from_slice(&encoded);
+            }
+
+            let gaml = GamlParser::parse("utf16.gaml", Cursor::new(raw)).unwrap();
+            assert_eq!(Some("café".into()), gaml.name);
+            assert_eq!(
+                vec![1.0],
+                gaml.experiments[0].traces[0].x_data[0]
+                    .values
+                    .get_data()
+                    .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn lazily_reads_values_from_utf8_bom_xml() {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+            <GAML version=\"1.20\">\
+                <experiment><trace technique=\"UNKNOWN\">\
+                    <Xdata units=\"MICRONS\">\
+                        <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                        <Ydata units=\"MICRONS\">\
+                            <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                        </Ydata>\
+                    </Xdata>\
+                </trace></experiment>\
+            </GAML>";
+        let mut raw = vec![0xEF, 0xBB, 0xBF];
+        raw.extend_from_slice(xml.as_bytes());
+
+        let gaml = GamlParser::parse("utf8_bom.gaml", Cursor::new(raw)).unwrap();
+        assert_eq!(
+            vec![1.0],
+            gaml.experiments[0].traces[0].x_data[0]
+                .values
+                .get_data()
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn loading_lazy_value_reads_only_its_source_range() {
+        let padding = "x".repeat(100_000);
+        let xml = format!(
+            "<?xml version=\"1.0\" encoding=\"windows-1252\"?>\
+                <GAML version=\"1.20\"><!--{padding}-->\
+                    <experiment><trace technique=\"UNKNOWN\">\
+                        <Xdata units=\"MICRONS\">\
+                            <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                            <Ydata units=\"MICRONS\">\
+                                <values byteorder=\"INTEL\" format=\"FLOAT32\" numvalues=\"1\">AACAPw==</values>\
+                            </Ydata>\
+                        </Xdata>\
+                    </trace></experiment>\
+                </GAML>"
+        );
+        let (xml, _, _) = encoding_rs::WINDOWS_1252.encode(&xml);
+        let bytes_read = Rc::new(Cell::new(0));
+        let input = CountingReader {
+            input: Cursor::new(xml.into_owned()),
+            bytes_read: Rc::clone(&bytes_read),
+        };
+        let gaml = GamlParser::parse("counted.gaml", input).unwrap();
+        let bytes_read_after_parse = bytes_read.get();
+
+        assert_eq!(
+            vec![1.0],
+            gaml.experiments[0].traces[0].x_data[0]
+                .values
+                .get_data()
+                .unwrap()
+        );
+        let lazy_read_bytes = bytes_read.get() - bytes_read_after_parse;
+        assert!(
+            lazy_read_bytes < padding.len() / 2,
+            "lazy loading reread {lazy_read_bytes} bytes for a {padding_len}-byte prefix",
+            padding_len = padding.len()
+        );
     }
 
     #[test]

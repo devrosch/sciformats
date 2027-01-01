@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js v22 or later (including npm) needs to be installed.
+- Node.js v22.18 or later (including npm) needs to be installed.
 - The WASM library needs to have been built as described in `lib-js`.
 
 ## Build
@@ -46,6 +46,15 @@ npm run build
 ```
 
 Build artifacts are placed into the `dist` directory.
+
+## Dependency updates
+
+The CI outdated-dependency check allows only exact, documented exceptions in
+[`outdated-allowlist.json`](outdated-allowlist.json). Each entry records the
+installed version, npm's reported latest version, the reason for the hold, and
+when it should be reviewed. New outdated dependencies or version changes to an
+allowlisted package fail the check. Review compatibility before changing the
+package versions or updating an allowlist entry.
 
 ## Details
 

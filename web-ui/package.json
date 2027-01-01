@@ -17,12 +17,16 @@
     "FAIR"
   ],
   "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "test": "APP_NAME=$npm_package_name APP_VERSION=$npm_package_version jest --silent",
     "test:coverage": "APP_NAME=$npm_package_name APP_VERSION=$npm_package_version jest --coverage --silent",
     "lint": "eslint ./src",
     "format": "prettier . --check",
     "format:fix": "prettier . --write",
+    "check:outdated": "node scripts/check-outdated.cjs",
     "start": "APP_NAME=$npm_package_name APP_VERSION=$npm_package_version webpack serve --open",
     "build": "APP_NAME=$npm_package_name APP_VERSION=$npm_package_version webpack"
   },
@@ -40,7 +44,7 @@
       "^assets/(.*)": "<rootDir>/src/assets/$1",
       "^components/(.*)": "<rootDir>/src/components/$1",
       "^model/(.*)": "<rootDir>/src/model/$1",
-      "^util/(.*)": "<rootDir>/src/util/$1",
+      "^util/(?!types$)(.*)": "<rootDir>/src/util/$1",
       "^worker/(.*)": "<rootDir>/src/worker/$1"
     },
     "collectCoverageFrom": [
@@ -57,29 +61,31 @@
     ]
   },
   "devDependencies": {
-    "@babel/preset-env": "^7.22.20",
-    "@babel/preset-typescript": "^7.23.0",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.8",
     "@eslint/js": "^10.0.1",
-    "@stylistic/eslint-plugin": "^5.2.3",
+    "@stylistic/eslint-plugin": "^6.1.2",
     "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
     "@types/plotly.js-dist-min": "^2.3.2",
     "babel-jest": "^30.0.0",
     "css-loader": "^7.1.2",
-    "eslint": "^10.0.0",
+    "eslint": "^10.17.0",
     "html-webpack-plugin": "^5.5.3",
     "jest": "^30.0.0",
     "jest-environment-jsdom": "^30.0.0",
     "prettier": "^3.3.3",
     "style-loader": "^4.0.0",
-    "ts-loader": "^9.4.4",
-    "typescript": "^5.2.2",
+    "ts-loader": "^9.6.2",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.39.0",
     "webpack": "^5.88.2",
-    "webpack-cli": "^6.0.1",
-    "webpack-dev-server": "^5.0.2"
+    "webpack-cli": "^8.0.0",
+    "webpack-dev-server": "^6.5.0"
   },
   "dependencies": {
-    "plotly.js-dist-min": "^3.0.1",
+    "plotly.js-dist-min": "^4.4.0",
     "sciformats_js": "file:../lib-js/pkg"
   },
   "browser": {

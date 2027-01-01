@@ -2,7 +2,7 @@
 name = "sciformats"
 version = "0.3.0-snapshot"
 edition = "2024"
-rust-version = "1.86"
+rust-version = "1.90"
 authors = ["Robert Schiwon <devrosch@gmx.net>"]
 description = "A library for reading scientific data formats."
 readme = "README.md"
